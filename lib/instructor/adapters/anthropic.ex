@@ -37,23 +37,37 @@ defmodule Instructor.Adapters.Anthropic do
     stream = Keyword.get(params, :stream, false)
     params = Enum.into(params, %{})
 
+    # Remove OpenAI-specific parameters that Anthropic doesn't support
+    params =
+      params
+      |> Map.delete(:response_format)
+      |> Map.delete(:stop)
+
     {system_prompt, messages} = params.messages |> Enum.split_with(&(&1[:role] == "system"))
     system_prompt = system_prompt |> Enum.map(& &1[:content]) |> Enum.join("\n")
 
-    [tool] = params.tools
-    tool = tool.function
-
-    tool =
-      tool
-      |> Map.put("input_schema", tool["parameters"])
-      |> Map.delete("parameters")
-
+    # Only process tools if they exist (for :tools mode)
     params =
-      params
-      |> Map.put(:messages, messages)
-      |> Map.put(:tools, [tool])
-      |> Map.put(:tool_choice, %{"type" => "tool", "name" => tool["name"]})
-      |> Map.put(:system, system_prompt)
+      if Map.has_key?(params, :tools) && params.tools != nil do
+        [tool] = params.tools
+        tool = tool.function
+
+        tool =
+          tool
+          |> Map.put("input_schema", tool["parameters"])
+          |> Map.delete("parameters")
+
+        params
+        |> Map.put(:messages, messages)
+        |> Map.put(:tools, [tool])
+        |> Map.put(:tool_choice, %{"type" => "tool", "name" => tool["name"]})
+        |> Map.put(:system, system_prompt)
+      else
+        # For non-tools modes (:json, :md_json), just update messages and system
+        params
+        |> Map.put(:messages, messages)
+        |> Map.put(:system, system_prompt)
+      end
 
     if stream do
       do_streaming_chat_completion(mode, params, config)
@@ -67,7 +81,9 @@ defmodule Instructor.Adapters.Anthropic do
     reask_messages_for_mode(params[:mode], raw_response)
   end
 
-  defp reask_messages_for_mode(:tools, %{"content" => [%{"input" => args, "type" => "tool_use", "id" => id, "name" => name}]}) do
+  defp reask_messages_for_mode(:tools, %{
+         "content" => [%{"input" => args, "type" => "tool_use", "id" => id, "name" => name}]
+       }) do
     [
       %{
         role: "assistant",
@@ -177,6 +193,19 @@ defmodule Instructor.Adapters.Anthropic do
 
   defp parse_response_for_mode(:tools, %{"content" => [%{"input" => args, "type" => "tool_use"}]}) do
     args
+  end
+
+  defp parse_response_for_mode(:json, %{"content" => [%{"text" => text, "type" => "text"}]}) do
+    Jason.decode!(text)
+  end
+
+  defp parse_response_for_mode(:md_json, %{"content" => [%{"text" => text, "type" => "text"}]}) do
+    # Extract JSON from markdown code block
+    text
+    |> String.trim()
+    |> String.replace(~r/^```json?\s*\n?/, "")
+    |> String.replace(~r/\n?```\s*$/, "")
+    |> Jason.decode!()
   end
 
   defp url(config), do: api_url(config) <> "/v1/messages"
