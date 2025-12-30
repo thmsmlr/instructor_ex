@@ -179,7 +179,7 @@ defmodule Instructor.Adapters.Anthropic do
     args
   end
 
-  defp url(config), do: api_url(config) <> "/v1/messages"
+  defp url(config), do: api_url(config) <> "v1/messages"
 
   defp api_url(config), do: Keyword.fetch!(config, :api_url)
   defp api_key(config), do: Keyword.fetch!(config, :api_key)
