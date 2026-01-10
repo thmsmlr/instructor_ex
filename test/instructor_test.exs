@@ -487,6 +487,45 @@ defmodule InstructorTest do
     assert {:ok, %{field: "foobar"}} = result
   end
 
+  @tag adapter: :openai_mock
+  test "include_raw_response option returns raw response with usage info" do
+    TestHelpers.mock_openai_response(:tools, %{name: "Thomas"})
+
+    result =
+      Instructor.chat_completion(
+        model: "gpt-4o-mini",
+        mode: :tools,
+        include_raw_response: true,
+        response_model: %{name: :string},
+        messages: [
+          %{role: "user", content: "What's my name?"}
+        ]
+      )
+
+    assert {:ok, %{name: "Thomas"}, %{raw_response: raw_response}} = result
+    assert %{"usage" => usage} = raw_response
+    assert %{"prompt_tokens" => _, "completion_tokens" => _, "total_tokens" => _} = usage
+  end
+
+  @tag adapter: :openai_mock
+  test "include_raw_response defaults to false for backwards compatibility" do
+    TestHelpers.mock_openai_response(:tools, %{name: "Thomas"})
+
+    result =
+      Instructor.chat_completion(
+        model: "gpt-4o-mini",
+        mode: :tools,
+        response_model: %{name: :string},
+        messages: [
+          %{role: "user", content: "What's my name?"}
+        ]
+      )
+
+    # Should return 2-tuple, not 3-tuple
+    assert {:ok, %{name: "Thomas"}} = result
+    refute match?({:ok, _, _}, result)
+  end
+
   for mode <- [:tools, :json, :md_json] do
     @tag adapter: :openai_mock
     test "handles #{mode}" do
