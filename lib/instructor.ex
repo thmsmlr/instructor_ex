@@ -34,6 +34,9 @@ defmodule Instructor do
     * `:mode` - The mode to use when parsing the response, :tools, :json, :md_json (defaults to `:tools`), generally speaking you don't need to change this unless you are not using OpenAI.
     * `:max_retries` - The maximum number of times to retry the LLM call if it fails, or does not pass validations.
                        (defaults to `0`)
+    * `:include_raw_response` - Whether to include the raw API response in the return value. When `true`,
+                                 returns `{:ok, model, %{raw_response: response}}` instead of `{:ok, model}`.
+                                 The raw response contains usage information like token counts. (defaults to `false`)
 
   ## Examples
 
@@ -118,6 +121,7 @@ defmodule Instructor do
   """
   @spec chat_completion(Keyword.t(), any()) ::
           {:ok, Ecto.Schema.t()}
+          | {:ok, Ecto.Schema.t(), %{raw_response: any()}}
           | {:error, Ecto.Changeset.t()}
           | {:error, String.t()}
           | stream()
@@ -449,6 +453,7 @@ defmodule Instructor do
     validation_context = Keyword.get(params, :validation_context, %{})
     max_retries = Keyword.get(params, :max_retries)
     mode = Keyword.get(params, :mode, :tools)
+    include_raw_response = Keyword.get(params, :include_raw_response, false)
     params = params_for_mode(mode, response_model, params)
 
     model =
@@ -463,7 +468,9 @@ defmodule Instructor do
            {cast_all(model, params), raw_response},
          {%Ecto.Changeset{valid?: true} = changeset, _raw_response} <-
            {call_validate(response_model, changeset, validation_context), raw_response} do
-      {:ok, changeset |> Ecto.Changeset.apply_changes()}
+      changeset
+      |> Ecto.Changeset.apply_changes()
+      |> maybe_include_raw_response(include_raw_response, raw_response)
     else
       {%Ecto.Changeset{} = changeset, raw_response} ->
         if max_retries > 0 do
@@ -636,6 +643,12 @@ defmodule Instructor do
       adapter -> adapter
     end
   end
+
+  defp maybe_include_raw_response(result, true, raw_response),
+    do: {:ok, result, %{raw_response: raw_response}}
+
+  defp maybe_include_raw_response(result, false, _raw_response),
+    do: {:ok, result}
 
   defmacro __using__(_opts) do
     quote do
