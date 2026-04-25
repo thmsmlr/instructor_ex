@@ -124,7 +124,8 @@ defmodule Instructor.MixProject do
       {:ex_doc, "~> 0.31", only: :dev, runtime: false},
       {:mox, "~> 1.1.0", only: :test},
       {:phoenix, "~> 1.7", only: :test},
-      {:phoenix_live_view, "~> 0.20.17", only: :test}
+      {:phoenix_live_view, "~> 0.20.17", only: :test},
+      {:server_sent_events, "~> 1.0.0"}
     ]
   end
 end
